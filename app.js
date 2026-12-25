@@ -5,9 +5,9 @@ async function loadJobs() {
   const list = $("#job-list");
   try {
     const response = await fetch("/api/jobs", { headers: { Accept: "application/json" }, cache: "no-store", credentials: "same-origin" });
+    if (response.status === 401) { showPrivateArea(false); return; }
     if (!response.ok) throw new Error("No se pudo cargar el catálogo.");
     const data = await response.json();
-    if (response.status === 401) { showPrivateArea(false); return; }
     state.jobs = Array.isArray(data.jobs) ? data.jobs : [];
     $("#job-count").textContent = String(state.jobs.length).padStart(2, "0");
     populateFilters();
