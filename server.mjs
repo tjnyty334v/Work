@@ -15,6 +15,7 @@ const HOLD_MAX_MS = 15000;
 const POW_ZERO_HEX = 4; // 16 bits; tune after measuring on low-end phones.
 const challenges = new Map();
 const limits = new Map();
+const usedTokens = new Map();
 
 if (!SECRET || SECRET.length < 32) {
   console.error("WORK_HUMAN_SECRET is required and must contain at least 32 characters.");
@@ -87,7 +88,9 @@ function validateHumanToken(token, ip) {
   if (!safeEqualText(parts[1], expected)) return false;
   try {
     const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
-    return payload.ip === ip && Number.isFinite(payload.exp) && Date.now() < payload.exp;
+    if (payload.ip !== ip || !Number.isFinite(payload.exp) || Date.now() >= payload.exp || typeof payload.jti !== "string" || usedTokens.has(payload.jti)) return false;
+    usedTokens.set(payload.jti, payload.exp);
+    return true;
   } catch {
     return false;
   }
@@ -154,7 +157,7 @@ const server = http.createServer(async (req, res) => {
       if (!digest.startsWith("0".repeat(POW_ZERO_HEX))) {
         return send(res, 400, { message: "La prueba de verificación no es válida." });
       }
-      const token = signToken({ ip, iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS });
+      const token = signToken({ ip, jti: randomBytes(24).toString("base64url"), iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS });
       return send(res, 200, { verified: true, token, expiresIn: TOKEN_TTL_MS });
     }
 
@@ -187,6 +190,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [id, item] of challenges) if (now > item.expiresAt) challenges.delete(id);
   for (const [key, item] of limits) if (now > item.resetAt) limits.delete(key);
+  for (const [id, expiry] of usedTokens) if (now > expiry) usedTokens.delete(id);
 }, 60_000).unref();
 
 server.listen(PORT, HOST, () => {
