@@ -48,7 +48,7 @@ test("Work serves only public assets and protects jobs behind login", async t =>
     baseUrl = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Server startup timed out. " + errors)), 8000);
       const inspect = () => {
-        const match = output.match(/Work server listening on 127\\.0\\.0\\.1:(\\d+)/);
+        const match = output.match(/Work server listening on 127\.0\.0\.1:(\d+)/);
         if (match) { clearTimeout(timeout); resolve("http://127.0.0.1:" + match[1]); }
       };
       child.stdout.on("data", inspect);
