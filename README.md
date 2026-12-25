@@ -1,63 +1,98 @@
 # Work
 
-Plataforma independiente para organizar y consultar oportunidades laborales.
+**Work** es una plataforma web privada para organizar y consultar oportunidades laborales verificadas. La lista de ofertas solo se entrega después de validar las credenciales en el servidor. Cada oferta puede incluir un acceso para contactar al anunciante por SMS.
 
-## Estructura
+> Work necesita un servidor Node.js. GitHub Pages no ejecuta la API y no protege los datos privados. Para desplegarlo se incluye un Blueprint de Render y una guía paso a paso.
 
-- `index.html`: bienvenida, búsqueda de empleos y formulario de acceso.
-- `styles.css`: diseño adaptable.
-- `app.js`: catálogo, filtros y cliente del verificador humano propio.
-- `data/jobs.json`: catálogo de ofertas servido por la API privada después del inicio de sesión.
-- `server.mjs`: servidor Node.js, API de verificación y servicio de archivos estáticos.
+## Estado del proyecto
 
-## Ejecutar localmente
+- Interfaz web adaptable en español.
+- Acceso mediante ID y código, verificados con hashes scrypt.
+- Verificación humana propia, sin proveedor CAPTCHA externo.
+- Sesión firmada en cookie HttpOnly/SameSite.
+- API privada para el catálogo; el JSON público es solo un marcador vacío.
+- Botón SMS por oferta, activado únicamente si el anunciante publicó un número válido.
+- Pruebas de integración y CI con GitHub Actions.
+- Despliegue preparado con `render.yaml`.
 
-Requiere Node.js 20 o superior.
+**Aún debes configurar los usuarios y las ofertas reales en las variables privadas del hosting.** No hay cuentas, códigos, teléfonos ni ofertas de producción incluidos en este repositorio.
 
-1. Copia `.env.example` a `.env`.
-2. Genera un secreto fuerte con:
+## Inicio rápido local
 
-   `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`
+Requisitos: Node.js 20.6 o superior.
 
-3. Asigna el resultado a `WORK_HUMAN_SECRET` en el entorno del servidor. No publiques el secreto ni lo guardes en Git.
-4. Configura `WORK_USERS_JSON` como variable privada del hosting. Debe contener un arreglo JSON con objetos `{ "userId": "ID", "salt": "SALT_BASE64URL", "hash": "HASH_SCRYPT_BASE64URL" }`. Genera un salt aleatorio de 16 bytes y calcula `scrypt(código, salt, 64)`; guarda salt y hash en Base64URL. Nunca incluyas códigos ni hashes en el repositorio.
-5. Configura `WORK_JOBS_JSON` con el catálogo privado en formato JSON, por ejemplo `{"jobs":[]}`, sin subirlo al repositorio.
-6. Ejecuta `npm start` y abre `http://localhost:3000`.
+```sh
+git clone https://github.com/tjnyty334v/Work.git
+cd Work
+cp .env.example .env
+```
 
-En producción, configura HTTPS en el proxy inverso y define el secreto mediante las variables seguras del proveedor de hosting. No publiques el sitio como archivos estáticos solamente: el verificador requiere que la API de `server.mjs` esté activa en el mismo origen.
+Edita `.env` en tu equipo y configura:
+- `WORK_HUMAN_SECRET`: secreto aleatorio de al menos 32 caracteres.
+- `WORK_USERS_JSON`: arreglo de usuarios con hashes scrypt.
+- `WORK_JOBS_JSON`: catálogo privado en formato JSON.
 
-## Verificador humano propio (sin servicios externos)
+Genera el secreto:
 
-Work no utiliza Google reCAPTCHA, Cloudflare Turnstile ni otro proveedor externo. Su verificación combina:
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
 
-- Pulsación sostenida de 900 ms, compatible con ratón, pantalla táctil y teclado.
-- Desafío aleatorio generado en el servidor y con caducidad de dos minutos.
-- Prueba de trabajo SHA-256 que el servidor verifica; el navegador debe encontrar un contador cuyo hash tenga cuatro ceros hexadecimales iniciales.
-- Desafíos de un solo uso: el servidor consume el desafío antes de validar la respuesta, incluso si falla.
-- Token firmado con HMAC-SHA-256, vinculado a la dirección de origen observada por el servidor y con vigencia de cinco minutos.
-- Campo trampa (honeypot), límites de solicitudes por IP y respuestas genéricas.
-- No se guardan cookies ni se transmite información a proveedores de CAPTCHA.
+Después ejecuta:
 
-**Límite importante:** no existe una prueba casera que certifique al 100 % que el usuario es humano. Una automatización avanzada puede simular eventos, resolver la prueba de trabajo o utilizar un navegador real. La pulsación y la prueba criptográfica elevan el coste de automatización, pero no reemplazan controles adicionales. La prueba de trabajo no es una prueba de humanidad por sí sola.
+```sh
+npm start
+```
 
-### Operación y escalado
+Abre `http://localhost:3000`.
 
-El almacenamiento de desafíos y contadores de frecuencia de esta primera versión está en memoria. Es adecuado para pruebas y una sola instancia, pero se reinicia al reiniciar el proceso y no coordina varias instancias. Antes de escalar, mover ambos almacenes a Redis u otro almacenamiento compartido con operaciones atómicas y TTL. Detrás de un proxy, configurar explícitamente una lista de proxies de confianza antes de utilizar cabeceras de IP reenviada; el servidor no confía en `X-Forwarded-For` por defecto.
+Consulta [Configuración de usuarios y catálogo](docs/CONFIGURATION.md) para generar los registros scrypt y cargar ofertas.
 
-## Acceso privado y ofertas
+## Despliegue en Render
 
-La lista de trabajos permanece oculta hasta que el servidor valida el ID y el código. Los códigos se verifican contra hashes scrypt configurados en `WORK_USERS_JSON`; el servidor crea una sesión en cookie HttpOnly/SameSite y sirve el catálogo únicamente mediante `GET /api/jobs` autenticado. El archivo `data/jobs.json` es solo un marcador vacío público; las ofertas reales deben configurarse en la variable privada `WORK_JOBS_JSON` del hosting y no subirse al repositorio público. Las sesiones de esta versión se guardan en memoria y se invalidan al reiniciar el servidor; para varias instancias debe usarse un almacén compartido.
+1. Abre Render y crea un **Blueprint** conectado a este repositorio.
+2. Render detectará `render.yaml`, creará el servicio Node.js y generará `WORK_HUMAN_SECRET`.
+3. En **Environment**, completa `WORK_USERS_JSON` y `WORK_JOBS_JSON` como variables privadas.
+4. Espera el despliegue y verifica `/healthz`.
 
-Para generar un hash scrypt localmente, ejecuta este comando y sustituye el código. No compartas ni subas el código:
+Guía completa: [Despliegue de Work en Render](docs/DEPLOYMENT.md).
 
-`node --input-type=module -e "import{randomBytes,scrypt as s}from'node:crypto';import{promisify}from'node:util';const salt=randomBytes(16);const hash=await promisify(s)(process.argv[1],salt,64);console.log(JSON.stringify({salt:salt.toString('base64url'),hash:hash.toString('base64url')}))" "TU_CODIGO"`
+## Documentación
 
-Cada oferta muestra un botón SMS. Si el anuncio contiene `phone`, `contact_phone`, `phone_number` o `telephone` con un teléfono válido, el botón abre la aplicación de SMS del dispositivo con un mensaje inicial. Si falta un número válido, el botón aparece deshabilitado.
+- [Configuración de usuarios y catálogo](docs/CONFIGURATION.md)
+- [Despliegue](docs/DEPLOYMENT.md)
+- [Operación y lista de comprobación](docs/OPERATIONS.md)
+- [Política de seguridad](SECURITY.md)
+- [Cómo contribuir](CONTRIBUTING.md)
 
-## Catálogo y privacidad
+## Comandos
 
-No existe una forma absoluta de impedir que se copie información visible en un navegador. El control de acceso a contenido privado debe aplicarse en el servidor. Publicar `data/jobs.json` significa que es público y descargable. Solo deben incluirse ofertas recopiladas y verificadas, respetando los términos de las fuentes y excluyendo datos personales sensibles.
+```sh
+npm run check   # Sintaxis de JavaScript
+npm test        # Pruebas de integración del servidor
+npm start       # Iniciar la plataforma
+```
 
-## Estado
+GitHub Actions ejecuta `npm run check` y `npm test` en cada push a `main` y en cada pull request.
 
-La interfaz, el acceso privado por hashes scrypt configurados en el entorno y las sesiones protegidas están preparados para ejecutarse con Node.js. El catálogo sigue vacío hasta completar la recopilación y verificación de ofertas.
+## Seguridad y privacidad
+
+- Nunca subas `.env`, secretos, códigos de acceso, hashes reales, tokens, cookies ni catálogos privados.
+- El servidor solo publica `index.html`, `styles.css` y `app.js`; no expone el código del servidor, documentación ni el archivo `data/jobs.json`.
+- `GET /api/jobs` requiere una sesión válida y devuelve respuestas sin caché.
+- Usa HTTPS en producción. La cookie de sesión lleva el atributo `Secure` cuando `NODE_ENV=production`.
+- La versión actual mantiene sesiones, desafíos y límites en memoria. Está pensada para una sola instancia; reiniciar el servidor invalida las sesiones.
+- Antes de escalar a varias instancias, migra sesiones, desafíos, tokens consumidos y límites a Redis u otro almacén compartido con TTL y operaciones atómicas.
+- La verificación humana propia dificulta automatizaciones simples, pero no demuestra al 100 % que una persona esté detrás del navegador.
+
+## Catálogo
+
+El catálogo versionado `data/jobs.json` permanece vacío y no se sirve públicamente. Las ofertas reales se cargan en `WORK_JOBS_JSON` en el entorno privado del servidor. Publica solo anuncios verificados y teléfonos que el anunciante haya facilitado para contacto laboral. No inventes ofertas ni números.
+
+## Contacto SMS
+
+El botón de una oferta abre la aplicación de mensajes del dispositivo con el número y un texto inicial. El usuario debe revisar y enviar el SMS. Si la oferta no contiene un teléfono válido, el botón aparece deshabilitado. Work no envía SMS automáticamente ni utiliza un proveedor de mensajería.
+
+## Licencia
+
+No se ha asignado una licencia de código abierto a este repositorio. No asumas permisos de reutilización o redistribución sin autorización del titular.
