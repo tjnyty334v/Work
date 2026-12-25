@@ -238,7 +238,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (req.method === "GET" && url.pathname === "/data/jobs.json") { res.writeHead(404); return res.end("Not found"); }
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/data/jobs.json") { res.writeHead(404, { "Cache-Control": "no-store" }); return res.end("Not found"); }
     if (req.method === "GET" && url.pathname.startsWith("/api/")) {
       return send(res, 404, { message: "Endpoint no encontrado." });
     }
