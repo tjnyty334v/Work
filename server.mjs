@@ -1,4 +1,5 @@
 import http from "node:http";
+import { isIP } from "node:net";
 import { createHash, createHmac, randomBytes, timingSafeEqual, scrypt as scryptCallback } from "node:crypto";
 import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
@@ -83,7 +84,11 @@ async function verifyCredentials(userId, accessCode) {
   return timingSafeEqual(expected, actual);
 }
 function clientKey(req) {
-  // Do not trust X-Forwarded-For unless a known reverse proxy is explicitly configured.
+  // Only enable this when the application is behind a reverse proxy you control.
+  if (process.env.TRUST_PROXY === "true") {
+    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    if (isIP(forwarded)) return forwarded;
+  }
   return req.socket.remoteAddress || "unknown";
 }
 
