@@ -149,6 +149,7 @@ async function finishHold() {
 holdButton.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
   event.preventDefault();
+  if (holdButton.setPointerCapture) holdButton.setPointerCapture(event.pointerId);
   startHold();
 });
 holdButton.addEventListener("pointerup", finishHold);
