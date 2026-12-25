@@ -73,4 +73,4 @@ Incluye solo anuncios verificados y datos de contacto publicados para ese fin. U
 
 ## GitHub Actions
 
-El workflow `.github/workflows/ci.yml` ejecuta comprobaciones de sintaxis y pruebas de integración en cada push y pull request. El despliegue Render se realiza automáticamente al actualizar `main` después de vincular el Blueprint.
+El workflow `.github/workflows/ci.yml` ejecuta comprobaciones de sintaxis y pruebas de integración en cada push y pull request. El Blueprint usa `autoDeployTrigger: checksPass`: Render solo inicia un nuevo despliegue cuando las comprobaciones de GitHub Actions pasan. La referencia de Render documenta este modo de despliegue automático condicionado a CI.
