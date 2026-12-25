@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/jobs") {
       if (!getSession(req)) return send(res, 401, { message: "Inicia sesión para consultar las ofertas." });
-      const catalog = JSON.parse(await readFile(path.join(ROOT, "data/jobs.json"), "utf8"));
+      const catalog = JSON.parse(process.env.WORK_JOBS_JSON || '{"jobs":[]}');
       return send(res, 200, { jobs: Array.isArray(catalog.jobs) ? catalog.jobs : [] });
     }
     if (req.method === "POST" && url.pathname === "/api/auth/logout") {
