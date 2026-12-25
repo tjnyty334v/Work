@@ -12,7 +12,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#inicio" aria-label="Work, inicio"><span class="brand-mark">W</span><span>work<span class="brand-dot">.</span></span></a>
-    <nav><a href="#empleos">Explorar empleos</a><a href="#acceso">Acceso privado</a></nav>
+    <nav><a href="#acceso">Acceso privado</a></nav>
   </header>
   <main>
     <section class="hero" id="inicio">
@@ -20,13 +20,13 @@
         <span class="eyebrow"><span class="live-dot"></span> CONECTANDO TALENTO Y OPORTUNIDADES</span>
         <h1>Tu próximo trabajo<br><span>comienza aquí.</span></h1>
         <p>Explora oportunidades laborales, encuentra opciones que encajen contigo y accede a información organizada en un solo lugar.</p>
-        <div class="hero-actions"><a class="button button-primary" href="#empleos">Ver oportunidades <span aria-hidden="true">↗</span></a><a class="text-link" href="#acceso">Tengo un código de acceso</a></div>
+        <div class="hero-actions"><a class="button button-primary" href="#acceso">Acceder a las oportunidades <span aria-hidden="true">↗</span></a><a class="text-link" href="#acceso">Tengo un código de acceso</a></div>
       </div>
       <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-card"><div class="mini-label">WORK / EMPLEO</div><div class="hero-symbol">W</div><div class="hero-card-line"></div><div class="hero-card-line short"></div><div class="hero-card-bottom"><span>Oportunidades</span><span>↗</span></div></div><span class="float-tag tag-top">Talento + futuro</span><span class="float-tag tag-bottom">Nuevas posibilidades</span></div>
     </section>
     <section class="stats" aria-label="Información de la plataforma"><div><strong id="job-count">—</strong><span>ofertas publicadas</span></div><div><strong>01</strong><span>espacio de oportunidades</span></div><div><strong>24/7</strong><span>acceso a la plataforma</span></div></section>
-    <section class="jobs-section" id="empleos">
-      <div class="section-heading"><div><span class="eyebrow">OPORTUNIDADES</span><h2>Encuentra tu lugar.</h2><p>Busca por puesto, sector o ubicación.</p></div><span class="section-index">01 / EMPLEOS</span></div>
+    <section class="jobs-section" id="empleos" hidden>
+      <div class="section-heading"><div><span class="eyebrow">OPORTUNIDADES</span><h2>Encuentra tu lugar.</h2><p>Busca por puesto, sector o ubicación.</p></div><button id="logout-button" class="job-link logout-button" type="button">Cerrar sesión</button></div>
       <div class="search-panel"><label class="search-field"><span>⌕</span><input id="job-search" type="search" placeholder="Puesto, palabra clave o empresa" autocomplete="off"></label><label class="filter-field"><span>Ubicación</span><select id="location-filter"><option value="">Todas las ubicaciones</option></select></label><label class="filter-field"><span>Sector</span><select id="sector-filter"><option value="">Todos los sectores</option></select></label></div>
       <div class="results-meta"><span id="results-label">Preparando ofertas…</span><span>Información sujeta a confirmación con el anunciante.</span></div>
       <div id="job-list" class="job-list" aria-live="polite"><div class="empty-state"><span class="empty-icon">⌁</span><h3>Cargando oportunidades</h3><p>Estamos preparando el listado de empleos.</p></div></div>
