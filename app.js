@@ -1,12 +1,13 @@
-const state = { jobs: [], humanToken: null, verifying: false };
+const state = { jobs: [], humanToken: null, verifying: false, authenticated: false };
 const $ = (selector) => document.querySelector(selector);
 
 async function loadJobs() {
   const list = $("#job-list");
   try {
-    const response = await fetch("data/jobs.json", { headers: { Accept: "application/json" }, cache: "no-store" });
+    const response = await fetch("/api/jobs", { headers: { Accept: "application/json" }, cache: "no-store", credentials: "same-origin" });
     if (!response.ok) throw new Error("No se pudo cargar el catálogo.");
     const data = await response.json();
+    if (response.status === 401) { showPrivateArea(false); return; }
     state.jobs = Array.isArray(data.jobs) ? data.jobs : [];
     $("#job-count").textContent = String(state.jobs.length).padStart(2, "0");
     populateFilters();
@@ -55,8 +56,24 @@ function renderJobs() {
     const tags = document.createElement("div"); tags.className = "job-tags";
     for (const value of [job.sector, job.modality, job.schedule].filter(Boolean)) { const tag = document.createElement("span"); tag.textContent = value; tags.append(tag); }
     info.append(title, detail, tags); card.append(info);
-    if (job.source_url && /^https:\/\//i.test(job.source_url)) { const link = document.createElement("a"); link.className = "job-link"; link.href = job.source_url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Ver anuncio ↗"; card.append(link); }
-    list.append(card);
+    const actions = document.createElement("div"); actions.className = "job-actions";
+    const phone = String(job.phone || job.contact_phone || job.phone_number || job.telephone || "").trim();
+    const validPhone = phone.length >= 6 && phone.length <= 25 && /^[+0-9 ().-]+$/.test(phone);
+    const sms = document.createElement("a");
+    sms.className = "button button-primary sms-button";
+    sms.textContent = validPhone ? "Contactar por SMS" : "SMS no disponible";
+    if (validPhone) {
+      const number = phone.replace(/[^+0-9]/g, "");
+      const body = "Hola, estoy interesado/a en la oferta de trabajo: " + (job.title || "la oferta publicada en Work") + ". ¿Podría facilitarme más información?";
+      sms.href = "sms:" + number + "?body=" + encodeURIComponent(body);
+    } else {
+      sms.href = "#"; sms.setAttribute("aria-disabled", "true"); sms.classList.add("is-disabled");
+      sms.addEventListener("click", event => event.preventDefault());
+      sms.title = "Este anuncio no contiene un número de teléfono válido.";
+    }
+    actions.append(sms);
+    if (job.source_url && job.source_url.startsWith("https://")) { const link = document.createElement("a"); link.className = "job-link"; link.href = job.source_url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Ver anuncio ↗"; actions.append(link); }
+    card.append(actions); list.append(card);
   }
 }
 
@@ -193,12 +210,36 @@ $("#login-form").addEventListener("submit", async event => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "No se pudo validar el acceso.");
-    loginStatus.textContent = "Acceso validado.";
+    state.authenticated = true;
+    state.humanToken = null;
+    loginStatus.textContent = "Acceso validado. Bienvenido/a a Work.";
+    $("#login-form").reset();
+    setHumanState("Mantén pulsado para verificar", "Tu sesión está protegida por el servidor.");
+    showPrivateArea(true);
+    await loadJobs();
   } catch (error) {
     loginStatus.textContent = error.message || "Error de conexión.";
     loginButton.disabled = false;
   }
 });
 
+function showPrivateArea(visible) {
+  state.authenticated = visible;
+  $("#empleos").hidden = !visible;
+  $("#acceso").hidden = visible;
+  if (visible) $("#empleos").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("#logout-button").addEventListener("click", async () => {
+  try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch {}
+  state.jobs = []; $("#job-list").replaceChildren(); $("#job-count").textContent = "—";
+  showPrivateArea(false);
+});
 setHumanState("Mantén pulsado para verificar", "Mantén presionado durante un momento. No se utiliza ningún CAPTCHA externo.");
-loadJobs();
+(async () => {
+  try {
+    const response = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
+    const session = await response.json();
+    if (response.ok && session.authenticated) { showPrivateArea(true); await loadJobs(); return; }
+  } catch {}
+  showPrivateArea(false);
+})();
