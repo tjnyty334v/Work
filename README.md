@@ -21,7 +21,8 @@ Requiere Node.js 20 o superior.
 
 3. Asigna el resultado a `WORK_HUMAN_SECRET` en el entorno del servidor. No publiques el secreto ni lo guardes en Git.
 4. Configura `WORK_USERS_JSON` como variable privada del hosting. Debe contener un arreglo JSON con objetos `{ "userId": "ID", "salt": "SALT_BASE64URL", "hash": "HASH_SCRYPT_BASE64URL" }`. Genera un salt aleatorio de 16 bytes y calcula `scrypt(código, salt, 64)`; guarda salt y hash en Base64URL. Nunca incluyas códigos ni hashes en el repositorio.
-5. Ejecuta `npm start` y abre `http://localhost:3000`.
+5. Configura `WORK_JOBS_JSON` con el catálogo privado en formato JSON, por ejemplo `{"jobs":[]}`, sin subirlo al repositorio.
+6. Ejecuta `npm start` y abre `http://localhost:3000`.
 
 En producción, configura HTTPS en el proxy inverso y define el secreto mediante las variables seguras del proveedor de hosting. No publiques el sitio como archivos estáticos solamente: el verificador requiere que la API de `server.mjs` esté activa en el mismo origen.
 
@@ -45,7 +46,7 @@ El almacenamiento de desafíos y contadores de frecuencia de esta primera versi�
 
 ## Acceso privado y ofertas
 
-La lista de trabajos permanece oculta hasta que el servidor valida el ID y el código. Los códigos se verifican contra hashes scrypt configurados en `WORK_USERS_JSON`; el servidor crea una sesión en cookie HttpOnly/SameSite y sirve el catálogo únicamente mediante `GET /api/jobs` autenticado. El archivo `data/jobs.json` no se sirve directamente. Las sesiones de esta versión se guardan en memoria y se invalidan al reiniciar el servidor; para varias instancias debe usarse un almacén compartido.
+La lista de trabajos permanece oculta hasta que el servidor valida el ID y el código. Los códigos se verifican contra hashes scrypt configurados en `WORK_USERS_JSON`; el servidor crea una sesión en cookie HttpOnly/SameSite y sirve el catálogo únicamente mediante `GET /api/jobs` autenticado. El archivo `data/jobs.json` es solo un marcador vacío público; las ofertas reales deben configurarse en la variable privada `WORK_JOBS_JSON` del hosting y no subirse al repositorio público. Las sesiones de esta versión se guardan en memoria y se invalidan al reiniciar el servidor; para varias instancias debe usarse un almacén compartido.
 
 Para generar un hash scrypt localmente, ejecuta este comando y sustituye el código. No compartas ni subas el código:
 
