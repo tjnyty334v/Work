@@ -18,6 +18,8 @@ El repositorio incluye `render.yaml`.
 6. En el panel del servicio, abre **Environment** y completa las dos variables privadas pendientes:
    - `WORK_USERS_JSON`: arreglo JSON de usuarios con `userId`, `salt` y `hash` scrypt.
    - `WORK_JOBS_JSON`: objeto JSON con el arreglo `jobs`.
+
+El Blueprint configura `TRUST_PROXY=true` porque Render se encuentra detrás de su proxy administrado. No copies ese valor a un servidor expuesto directamente a Internet.
 7. Guarda los cambios y espera a que finalice el despliegue.
 8. Abre la URL HTTPS que Render asigne y verifica que `/healthz` responda `{"status":"ok","service":"work"}`.
 9. Comprueba el inicio de sesión con una cuenta de prueba, el acceso a `/api/jobs`, el cierre de sesión y los botones SMS.
