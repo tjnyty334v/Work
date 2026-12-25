@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: work-platform
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: WORK_HUMAN_SECRET
+        generateValue: true
+      - key: WORK_USERS_JSON
+        sync: false
+      - key: WORK_JOBS_JSON
+        sync: false
