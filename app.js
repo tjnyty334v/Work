@@ -58,8 +58,8 @@ function renderJobs() {
     info.append(title, detail, tags); card.append(info);
     const actions = document.createElement("div"); actions.className = "job-actions";
     const phone = String(job.phone || job.contact_phone || job.phone_number || job.telephone || "").trim();
-    const digits = phone.replace(/\\D/g, "");
-    const validPhone = /^\\+?[0-9][0-9\\s().-]*$/.test(phone) && digits.length >= 7 && digits.length <= 15;
+    const digits = phone.replace(/\D/g, "");
+    const validPhone = /^\+?[0-9][0-9\s().-]*$/.test(phone) && digits.length >= 7 && digits.length <= 15;
     const sms = document.createElement("a");
     sms.className = "button button-primary sms-button";
     sms.textContent = validPhone ? "Contactar por SMS" : "SMS no disponible";
