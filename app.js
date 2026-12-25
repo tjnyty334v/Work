@@ -218,8 +218,10 @@ $("#login-form").addEventListener("submit", async event => {
     showPrivateArea(true);
     await loadJobs();
   } catch (error) {
+    state.humanToken = null;
+    setHumanState("Mantén pulsado para verificar", "La verificación se consume al intentar acceder. Vuelve a verificar antes de intentarlo otra vez.");
     loginStatus.textContent = error.message || "Error de conexión.";
-    loginButton.disabled = false;
+    loginButton.disabled = true;
   }
 });
 
