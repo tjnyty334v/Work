@@ -12,6 +12,7 @@ Esta guía configura el servidor sin introducir credenciales en los archivos ver
 | `NODE_ENV` | Recomendada | Usa `production` en hosting HTTPS. |
 | `PORT` | No | Puerto asignado por el proveedor. |
 | `HOST` | No | Dirección de escucha; por defecto `0.0.0.0`. |
+| `TRUST_PROXY` | No | Usa `true` solo detrás de un proxy inverso de confianza para leer la IP del cliente. Por defecto `false`. |
 
 ## Generar el secreto del servidor
 
