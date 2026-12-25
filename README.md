@@ -81,6 +81,7 @@ GitHub Actions ejecuta `npm run check` y `npm test` en cada push a `main` y en c
 - El servidor solo publica `index.html`, `styles.css` y `app.js`; no expone el código del servidor, documentación ni el archivo `data/jobs.json`.
 - `GET /api/jobs` requiere una sesión válida y devuelve respuestas sin caché.
 - Usa HTTPS en producción. La cookie de sesión lleva el atributo `Secure` cuando `NODE_ENV=production`.
+- `TRUST_PROXY=true` solo se activa en el Blueprint de Render, detrás de su proxy administrado.
 - La versión actual mantiene sesiones, desafíos y límites en memoria. Está pensada para una sola instancia; reiniciar el servidor invalida las sesiones.
 - Antes de escalar a varias instancias, migra sesiones, desafíos, tokens consumidos y límites a Redis u otro almacén compartido con TTL y operaciones atómicas.
 - La verificación humana propia dificulta automatizaciones simples, pero no demuestra al 100 % que una persona esté detrás del navegador.
