@@ -1,5 +1,4 @@
-const API_BASE = ""; // Configure aquí la URL del backend cuando esté desplegado.
-const state = { jobs: [] };
+const state = { jobs: [], humanToken: null, verifying: false };
 const $ = (selector) => document.querySelector(selector);
 
 async function loadJobs() {
@@ -61,25 +60,144 @@ function renderJobs() {
   }
 }
 
-for (const selector of ["#job-search", "#location-filter", "#sector-filter"]) $(selector).addEventListener(selector === "#job-search" ? "input" : "change", renderJobs);
+for (const selector of ["#job-search", "#location-filter", "#sector-filter"]) {
+  $(selector).addEventListener(selector === "#job-search" ? "input" : "change", renderJobs);
+}
 
-$("#login-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = $("#login-status");
-  status.textContent = "El servidor de autenticación aún no está configurado.";
-  // No se validan códigos en el navegador ni se guardan credenciales en archivos públicos.
-  if (!API_BASE) return;
-  const button = $(".login-button"); button.disabled = true;
+const holdButton = $("#human-hold");
+const holdTitle = $("#human-title");
+const holdHelp = $("#human-help");
+const loginButton = $(".login-button");
+const loginStatus = $("#login-status");
+let holdStartedAt = 0;
+let challengePromise = null;
+let holdPointerActive = false;
+
+function setHumanState(title, help, verified = false) {
+  holdTitle.textContent = title;
+  holdHelp.textContent = help;
+  holdButton.classList.toggle("is-verified", verified);
+  loginButton.disabled = !verified;
+}
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function solveProofOfWork(nonce, difficulty) {
+  const prefix = "0".repeat(difficulty);
+  for (let counter = 0; counter < Number.MAX_SAFE_INTEGER; counter++) {
+    if ((counter & 2047) === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    if ((await sha256Hex(nonce + ":" + counter)).startsWith(prefix)) return counter;
+  }
+  throw new Error("No se pudo completar el desafío.");
+}
+
+function startHold() {
+  if (state.verifying || state.humanToken) return;
+  holdPointerActive = true;
+  holdStartedAt = performance.now();
+  setHumanState("Suelta después de mantener", "Mantén la pulsación continua para iniciar la comprobación.");
+  challengePromise = fetch("/api/human/challenge", { cache: "no-store" }).then(async response => {
+    if (!response.ok) throw new Error("No se pudo iniciar el desafío.");
+    return response.json();
+  });
+}
+async function finishHold() {
+  if (!holdPointerActive || state.verifying || state.humanToken) return;
+  holdPointerActive = false;
+  const holdMs = Math.round(performance.now() - holdStartedAt);
+  if (holdMs < 900) {
+    setHumanState("Mantén pulsado para verificar", "La pulsación fue demasiado corta. Inténtalo otra vez.");
+    return;
+  }
+  state.verifying = true;
+  holdButton.disabled = true;
+  setHumanState("Comprobando…", "Resolviendo un desafío criptográfico local.");
   try {
-    const response = await fetch(API_BASE + "/api/auth/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: $("#user-id").value.trim(), accessCode: $("#access-code").value, captchaToken: window.workCaptchaToken || "" })
+    const challenge = await challengePromise;
+    const counter = await solveProofOfWork(challenge.nonce, challenge.difficulty);
+    const response = await fetch("/api/human/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        challengeId: challenge.challengeId,
+        counter,
+        holdMs,
+        website: $("#website").value
+      })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.verified || !result.token) throw new Error(result.message || "Verificación rechazada.");
+    state.humanToken = result.token;
+    setHumanState("Verificación completada", "Tu comprobación fue aceptada por el servidor de Work.", true);
+    loginStatus.textContent = "Verificación correcta. Ya puedes enviar la solicitud de acceso.";
+  } catch (error) {
+    state.humanToken = null;
+    setHumanState("No se pudo verificar", error.message || "Inténtalo de nuevo.");
+    loginStatus.textContent = "La verificación no se completó. Vuelve a intentarlo.";
+  } finally {
+    state.verifying = false;
+    holdButton.disabled = Boolean(state.humanToken);
+    challengePromise = null;
+  }
+}
+
+holdButton.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  startHold();
+});
+holdButton.addEventListener("pointerup", finishHold);
+holdButton.addEventListener("pointercancel", () => {
+  holdPointerActive = false;
+  challengePromise = null;
+  setHumanState("Mantén pulsado para verificar", "La pulsación se canceló. Inténtalo de nuevo.");
+});
+holdButton.addEventListener("keydown", event => {
+  if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+    event.preventDefault();
+    startHold();
+  }
+});
+holdButton.addEventListener("keyup", event => {
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    finishHold();
+  }
+});
+holdButton.addEventListener("contextmenu", event => event.preventDefault());
+
+$("#login-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!state.humanToken) {
+    loginStatus.textContent = "Completa primero la verificación humana.";
+    return;
+  }
+  loginButton.disabled = true;
+  loginStatus.textContent = "Enviando solicitud segura…";
+  try {
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        userId: $("#user-id").value.trim(),
+        accessCode: $("#access-code").value,
+        humanToken: state.humanToken
+      })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "No se pudo validar el acceso.");
-    status.textContent = "Acceso validado.";
-  } catch (error) { status.textContent = error.message || "Error de conexión."; }
-  finally { button.disabled = false; }
+    loginStatus.textContent = "Acceso validado.";
+  } catch (error) {
+    loginStatus.textContent = error.message || "Error de conexión.";
+    loginButton.disabled = false;
+  }
 });
 
+setHumanState("Mantén pulsado para verificar", "Mantén presionado durante un momento. No se utiliza ningún CAPTCHA externo.");
 loadJobs();
