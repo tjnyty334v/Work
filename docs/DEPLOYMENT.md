@@ -2,6 +2,10 @@
 
 Work necesita un servidor Node.js. GitHub Pages no ejecuta `server.mjs` ni protege el catálogo privado.
 
+## Antes de desplegar: GitHub Pages
+
+GitHub Pages no puede ejecutar la API Node.js. Si la sección **Settings → Pages** del repositorio tiene una fuente activa, desactívala o deja de publicar desde una rama: ese sitio estático no ofrecerá el acceso privado y no debe considerarse la web funcional de Work. Esta conexión de GitHub permite actualizar archivos, pero no administrar el ajuste de Pages; tendrás que revisarlo en la configuración del repositorio.
+
 ## Despliegue con Blueprint
 
 El repositorio incluye `render.yaml`.
