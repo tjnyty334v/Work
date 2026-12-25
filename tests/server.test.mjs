@@ -30,6 +30,7 @@ test("Work serves only public assets and protects jobs behind login", async t =>
       HOST: "127.0.0.1",
       PORT: "0",
       NODE_ENV: "test",
+      TRUST_PROXY: "false",
       WORK_HUMAN_SECRET: secret,
       WORK_USERS_JSON: JSON.stringify([{ userId: "test-user", salt: salt.toString("base64url"), hash: hash.toString("base64url") }]),
       WORK_JOBS_JSON: JSON.stringify({ jobs: [{ title: "Oferta privada de prueba", phone: "+15555550123" }] })
