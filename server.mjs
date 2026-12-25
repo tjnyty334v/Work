@@ -1,5 +1,6 @@
 import http from "node:http";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual, scrypt as scryptCallback } from "node:crypto";
+import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,9 @@ const HOST = process.env.HOST || "0.0.0.0";
 const SECRET = process.env.WORK_HUMAN_SECRET;
 const CHALLENGE_TTL_MS = 2 * 60 * 1000;
 const TOKEN_TTL_MS = 5 * 60 * 1000;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const scrypt = promisify(scryptCallback);
+const sessions = new Map();
 const HOLD_MIN_MS = 900;
 const HOLD_MAX_MS = 15000;
 const POW_ZERO_HEX = 4; // 16 bits; tune after measuring on low-end phones.
@@ -39,6 +43,44 @@ function send(res, status, body, extra = {}) {
   res.end(JSON.stringify(body));
 }
 
+function parseUsers() {
+  try {
+    const users = JSON.parse(process.env.WORK_USERS_JSON || "[]");
+    if (!Array.isArray(users)) throw new Error("WORK_USERS_JSON must be an array");
+    return users.filter(user => user && typeof user.userId === "string" && typeof user.salt === "string" && typeof user.hash === "string");
+  } catch (error) { console.error("Invalid WORK_USERS_JSON:", error.message); process.exit(1); }
+}
+const USERS = parseUsers();
+function cookieValue(req, name) {
+  for (const item of String(req.headers.cookie || "").split(";")) {
+    const index = item.indexOf("=");
+    if (index > -1 && item.slice(0, index).trim() === name) return decodeURIComponent(item.slice(index + 1).trim());
+  }
+  return "";
+}
+function sessionCookie(value, maxAge) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return "work_session=" + encodeURIComponent(value) + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + maxAge + secure;
+}
+function getSession(req) {
+  const value = cookieValue(req, "work_session");
+  const [id, signature] = value.split(".");
+  if (!id || !signature) return null;
+  const expected = createHmac("sha256", SECRET).update(id).digest("base64url");
+  if (!safeEqualText(signature, expected)) return null;
+  const session = sessions.get(id);
+  if (!session || Date.now() >= session.expiresAt) { sessions.delete(id); return null; }
+  return session;
+}
+async function verifyCredentials(userId, accessCode) {
+  const user = USERS.find(item => safeEqualText(item.userId, userId));
+  if (!user) { await scrypt(accessCode, randomBytes(16), 64); return false; }
+  const salt = Buffer.from(user.salt, "base64url");
+  const expected = Buffer.from(user.hash, "base64url");
+  if (salt.length < 16 || expected.length !== 64) return false;
+  const actual = await scrypt(accessCode, salt, expected.length);
+  return timingSafeEqual(expected, actual);
+}
 function clientKey(req) {
   // Do not trust X-Forwarded-For unless a known reverse proxy is explicitly configured.
   return req.socket.remoteAddress || "unknown";
@@ -161,6 +203,20 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { verified: true, token, expiresIn: TOKEN_TTL_MS });
     }
 
+    if (req.method === "GET" && url.pathname === "/api/session") {
+      const session = getSession(req);
+      return send(res, 200, { authenticated: Boolean(session), userId: session?.userId || null });
+    }
+    if (req.method === "GET" && url.pathname === "/api/jobs") {
+      if (!getSession(req)) return send(res, 401, { message: "Inicia sesión para consultar las ofertas." });
+      const catalog = JSON.parse(await readFile(path.join(ROOT, "data/jobs.json"), "utf8"));
+      return send(res, 200, { jobs: Array.isArray(catalog.jobs) ? catalog.jobs : [] });
+    }
+    if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+      const session = getSession(req);
+      if (session) sessions.delete(session.id);
+      return send(res, 200, { loggedOut: true }, { "Set-Cookie": sessionCookie("", 0) });
+    }
     if (req.method === "POST" && url.pathname === "/api/auth/login") {
       if (!rateAllowed("login:" + ip, 10, 60_000)) {
         return send(res, 429, { message: "No se pudo completar el acceso. Inténtalo más tarde." });
@@ -169,10 +225,20 @@ const server = http.createServer(async (req, res) => {
       if (!validateHumanToken(body.humanToken, ip)) {
         return send(res, 403, { message: "Completa nuevamente la verificación humana." });
       }
-      // Authentication remains closed until a private user/code database is configured.
-      return send(res, 503, { message: "El acceso privado aún no está configurado en el servidor." });
+      const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+      const accessCode = typeof body.accessCode === "string" ? body.accessCode : "";
+      if (!userId || !accessCode || userId.length > 80 || accessCode.length > 128 || !(await verifyCredentials(userId, accessCode))) {
+        return send(res, 401, { message: "El ID o el código de acceso no son válidos." });
+      }
+      const id = randomBytes(32).toString("base64url");
+      const signature = createHmac("sha256", SECRET).update(id).digest("base64url");
+      sessions.set(id, { id, userId, expiresAt: Date.now() + SESSION_TTL_MS });
+      return send(res, 200, { authenticated: true, userId, expiresIn: SESSION_TTL_MS }, {
+        "Set-Cookie": sessionCookie(id + "." + signature, Math.floor(SESSION_TTL_MS / 1000))
+      });
     }
 
+    if (req.method === "GET" && url.pathname === "/data/jobs.json") { res.writeHead(404); return res.end("Not found"); }
     if (req.method === "GET" && url.pathname.startsWith("/api/")) {
       return send(res, 404, { message: "Endpoint no encontrado." });
     }
@@ -191,6 +257,7 @@ setInterval(() => {
   for (const [id, item] of challenges) if (now > item.expiresAt) challenges.delete(id);
   for (const [key, item] of limits) if (now > item.resetAt) limits.delete(key);
   for (const [id, expiry] of usedTokens) if (now > expiry) usedTokens.delete(id);
+  for (const [id, session] of sessions) if (now > session.expiresAt) sessions.delete(id);
 }, 60_000).unref();
 
 server.listen(PORT, HOST, () => {
