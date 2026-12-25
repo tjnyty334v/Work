@@ -20,6 +20,7 @@ const POW_ZERO_HEX = 4; // 16 bits; tune after measuring on low-end phones.
 const challenges = new Map();
 const limits = new Map();
 const usedTokens = new Map();
+const PUBLIC_FILES = new Set(["/index.html", "/styles.css", "/app.js"]);
 
 if (!SECRET || SECRET.length < 32) {
   console.error("WORK_HUMAN_SECRET is required and must contain at least 32 characters.");
@@ -140,10 +141,11 @@ function validateHumanToken(token, ip) {
 
 async function serveStatic(req, res, pathname) {
   const requested = pathname === "/" ? "/index.html" : decodeURIComponent(pathname);
-  const filePath = path.resolve(ROOT, "." + requested);
-  if (!filePath.startsWith(ROOT + path.sep)) {
-    res.writeHead(403); res.end("Forbidden"); return;
+  if (!PUBLIC_FILES.has(requested)) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    res.end("Not found"); return;
   }
+  const filePath = path.resolve(ROOT, "." + requested);
   try {
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error("Not a file");
@@ -151,7 +153,10 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(200, {
       "Content-Type": mime[path.extname(filePath)] || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
       "Referrer-Policy": "same-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
       "Cache-Control": path.extname(filePath) === ".html" ? "no-cache" : "public, max-age=300"
     });
     res.end(body);
@@ -166,6 +171,10 @@ const server = http.createServer(async (req, res) => {
   const ip = clientKey(req);
 
   try {
+    if (req.method === "GET" && url.pathname === "/healthz") {
+      return send(res, 200, { status: "ok", service: "work" });
+    }
+
     if (req.method === "GET" && url.pathname === "/api/human/challenge") {
       if (!rateAllowed("challenge:" + ip, 30, 60_000)) {
         return send(res, 429, { message: "Demasiadas solicitudes. Inténtalo más tarde." });
@@ -209,8 +218,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/jobs") {
       if (!getSession(req)) return send(res, 401, { message: "Inicia sesión para consultar las ofertas." });
-      const catalog = JSON.parse(process.env.WORK_JOBS_JSON || '{"jobs":[]}');
-      return send(res, 200, { jobs: Array.isArray(catalog.jobs) ? catalog.jobs : [] });
+      let catalog;
+      try { catalog = JSON.parse(process.env.WORK_JOBS_JSON || '{"jobs":[]}'); }
+      catch { return send(res, 503, { message: "El catálogo privado no está configurado correctamente." }); }
+      if (!catalog || !Array.isArray(catalog.jobs)) return send(res, 503, { message: "El catálogo privado no está configurado correctamente." });
+      return send(res, 200, { jobs: catalog.jobs });
     }
     if (req.method === "POST" && url.pathname === "/api/auth/logout") {
       const session = getSession(req);
@@ -261,5 +273,6 @@ setInterval(() => {
 }, 60_000).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log("Work server listening on " + HOST + ":" + PORT);
+  const address = server.address();
+  console.log("Work server listening on " + HOST + ":" + (address && typeof address === "object" ? address.port : PORT));
 });
